@@ -1,0 +1,12 @@
+
+> mirobar@0.1.0 dev
+> next dev
+
+▲ Next.js 16.3.1 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://26.56.239.66:3000
+✓ Ready in 1410ms
+✓ Running next.config.mjs took 14ms
+
+✓ Generated AGENTS.md and CLAUDE.md for AI agents. Set `agentRules: false` in next.config to disable.
+ GET / 200 in 2.0s (next.js: 1929ms, application-code: 96ms)
