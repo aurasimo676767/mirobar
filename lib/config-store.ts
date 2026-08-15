@@ -5,7 +5,10 @@ import { defaultSiteConfig, type SiteConfig } from "@/config/site.config";
 const CONFIG_PATHNAME = "config/site-config.json";
 
 async function findConfigBlobUrl(): Promise<string | undefined> {
-  if (!process.env.BLOB_READ_WRITE_TOKEN) return undefined;
+  // Nessun controllo esplicito sulle credenziali qui: @vercel/blob supporta sia
+  // il token statico BLOB_READ_WRITE_TOKEN sia l'auth OIDC (BLOB_STORE_ID +
+  // token runtime automatico su Vercel) — in locale, senza nessuno dei due,
+  // list() lancia e il catch in getSiteConfig() gestisce il fallback.
   const { blobs } = await list({ prefix: CONFIG_PATHNAME, limit: 1 });
   return blobs[0]?.url;
 }
