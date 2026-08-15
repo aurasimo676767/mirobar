@@ -9,7 +9,7 @@ import {
   ExternalLink,
   type LucideIcon,
 } from "lucide-react";
-import type { IconName } from "@/config/site.config";
+import type { ButtonIcon, IconName } from "@/config/site.config";
 
 const icons: Record<IconName, LucideIcon> = {
   whatsapp: MessageCircle,
@@ -22,7 +22,24 @@ const icons: Record<IconName, LucideIcon> = {
   link: ExternalLink,
 };
 
-export default function Icon({ name, className }: { name: IconName; className?: string }) {
-  const Cmp = icons[name] ?? ExternalLink;
+export default function Icon({
+  icon,
+  className,
+}: {
+  icon: ButtonIcon;
+  className?: string;
+}) {
+  if (icon.kind === "custom") {
+    // eslint-disable-next-line @next/next/no-img-element
+    return (
+      <img
+        src={icon.url}
+        alt=""
+        className={`${className ?? ""} object-cover rounded-full`}
+      />
+    );
+  }
+
+  const Cmp = icons[icon.name] ?? ExternalLink;
   return <Cmp className={className} strokeWidth={2} />;
 }

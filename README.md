@@ -2,6 +2,8 @@
 
 Template mobile-first stile "Linktree" per locali (bar, ristoranti, ecc.): titolo del locale in alto + pulsanti personalizzabili che aprono link esterni (menu, prenotazioni, social, mappa...).
 
+Tutto il contenuto — titolo, logo, colori, pulsanti e relativi link — si modifica **da una dashboard `/admin` protetta da password**, direttamente sul sito già online. Non serve toccare il codice né rifare il deploy per ogni cliente.
+
 ## Requisiti
 
 - [Node.js](https://nodejs.org) versione LTS (18 o superiore)
@@ -13,46 +15,40 @@ npm install
 npm run dev
 ```
 
-Apri http://localhost:3000
+Apri http://localhost:3000 per il sito pubblico, http://localhost:3000/admin per la dashboard.
 
-## Come personalizzare per un nuovo locale
+Senza variabili d'ambiente configurate, il sito funziona comunque mostrando i dati di default in `config/site.config.ts` (utile per sviluppare l'aspetto grafico), ma la dashboard admin richiede `ADMIN_PASSWORD` e `SESSION_SECRET` per il login, e `BLOB_READ_WRITE_TOKEN` per poter salvare davvero le modifiche. Copia `.env.example` in `.env.local` e compilalo (vedi sotto per come ottenere questi valori).
 
-Tutto si modifica in **`config/site.config.ts`**:
+## Come attivare un nuovo locale/cliente (passo per passo)
 
-```ts
-const siteConfig: SiteConfig = {
-  name: "Nome del locale",
-  tagline: "Sottotitolo breve",
-  logo: "/logo.png", // opzionale, metti il file dentro /public
-  accentColor: "#22c55e", // colore principale (icone, bordi)
-  backgroundColor: "#0b0b0f", // sfondo pagina
-  links: [
-    { id: "menu", label: "Menu del locale", url: "https://...", icon: "menu" },
-    // aggiungi o rimuovi voci qui
-  ],
-};
-```
+Il repo è pensato per essere marcato come **Template repository** su GitHub, così ogni nuovo cliente parte da una copia pulita e indipendente:
 
-### Aggiungere/rimuovere un pulsante
+1. **Marca il repo come template** (una volta sola): su GitHub, Settings → sotto "General" spunta **Template repository**.
+2. Per un **nuovo locale**: sulla pagina del repo, bottone verde **"Use this template" → "Create a new repository"**. Ottieni un repo nuovo, scollegato da quello degli altri clienti.
+3. Importa il nuovo repo su [Vercel](https://vercel.com/new) → deploy automatico ad ogni push su `main`.
+4. Nel progetto Vercel:
+   - **Storage → Create Database → Blob**: collega uno storage Blob al progetto (serve a salvare la configurazione e le immagini caricate dalla dashboard). Vercel imposta da solo la variabile `BLOB_READ_WRITE_TOKEN`.
+   - **Settings → Environment Variables**, aggiungi:
+     - `ADMIN_PASSWORD`: la password che darai al gestore del locale per accedere a `/admin`.
+     - `SESSION_SECRET`: una stringa casuale, generala con `openssl rand -base64 32`.
+   - Fai un redeploy (o un push) perché le nuove variabili siano effettive.
+5. Il gestore del locale va su `https://<il-suo-sito>/admin`, entra con la password, e personalizza tutto da lì.
 
-Aggiungi o rimuovi un oggetto dall'array `links`. Ogni voce ha:
+## Cosa si modifica dalla dashboard `/admin`
 
-- `id`: identificatore univoco (qualsiasi stringa)
-- `label`: testo del pulsante
-- `url`: link esterno (`https://...`), oppure `tel:+39...` per chiamate, `mailto:...` per email
-- `icon`: una tra `whatsapp`, `instagram`, `facebook`, `maps`, `phone`, `menu`, `website`, `link`
+- **Titolo**: nome del locale (testo) e/o un logo caricato come immagine — puoi mostrare solo il logo disattivando il testo.
+- **Sottotitolo** opzionale.
+- **Colori**: colore principale (accento) e colore di sfondo.
+- **Pulsanti**: aggiungi, rimuovi e riordina quanti ne vuoi. Per ciascuno:
+  - testo e link (`https://...`, `tel:+39...` per chiamate, `mailto:...` per email)
+  - icona: scegli da una libreria predefinita (WhatsApp, Instagram, Facebook, Maps, telefono, menu, sito web) **oppure carica una tua immagine** (logo social, icona personalizzata, ecc.)
 
-### Cambiare logo
+Ogni salvataggio si riflette immediatamente sul sito pubblico, senza deploy.
 
-Metti l'immagine in `public/logo.png` (o altro nome) e imposta `logo: "/logo.png"` nel config.
+## Personalizzazione via codice (opzionale)
+
+I dati di default che il sito mostra finché nessuno ha ancora salvato nulla da `/admin` (o in sviluppo locale senza uno storage Blob collegato) sono in **`config/site.config.ts`**. Modificarli è utile solo per cambiare i valori "di partenza" di un nuovo repo generato dal template, o per lavorare sull'aspetto grafico in locale.
 
 ## Deploy su Vercel
 
-Il repo è già collegato a Vercel: ogni push su `main` fa deploy automatico.
-
-Per un **nuovo cliente/locale**, due opzioni:
-
-1. **Fork del repo** su GitHub + nuovo progetto Vercel puntato al fork → modifichi `config/site.config.ts` nel fork.
-2. **Branch dedicato** nello stesso repo + nuovo progetto Vercel puntato a quel branch.
-
-In entrambi i casi il resto del codice (layout, stile, componenti) resta invariato: cambi solo il config.
+Ogni push su `main` fa deploy automatico. Per i dettagli su come collegare storage e variabili d'ambiente per un nuovo cliente, vedi la sezione "Come attivare un nuovo locale/cliente" sopra.
