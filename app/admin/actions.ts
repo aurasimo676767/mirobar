@@ -108,10 +108,13 @@ export async function saveConfig(
     };
 
     await saveSiteConfig(config);
-  } catch {
+  } catch (err) {
+    // Il dettaglio finisce nei Runtime Logs di Vercel; in dashboard mostriamo
+    // anche il messaggio grezzo per poter diagnosticare senza dover aprire i log.
+    console.error("saveConfig: salvataggio su Blob fallito:", err);
+    const detail = err instanceof Error ? err.message : String(err);
     return {
-      error:
-        "Impossibile salvare: nessuno storage Blob collegato a questo progetto (o token non valido). Su Vercel: Storage → Create Database → Blob.",
+      error: `Impossibile salvare (storage Blob non raggiungibile o token non valido). Dettaglio: ${detail}`,
     };
   }
 
