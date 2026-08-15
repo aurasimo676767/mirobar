@@ -2,10 +2,12 @@
 
 /**
  * Banner Adsterra incapsulato in un iframe sandboxato: stesso snippet
- * pubblicitario fornito da Adsterra, ma senza permesso di aprire popup o
- * navigare la pagina che lo ospita (niente "allow-popups"/"allow-top-navigation")
- * — riduce il rischio tipico di questo network (popunder, redirect scam) senza
- * cambiare cosa viene mostrato nel banner stesso.
+ * pubblicitario fornito da Adsterra. Permesso "allow-popups" per far
+ * funzionare il click (apre in una nuova scheda, comportamento normale di
+ * un banner), ma NIENTE "allow-top-navigation": l'annuncio non può mai
+ * sostituire o portare via la pagina del locale, solo aprirne una nuova a
+ * fianco. È il rischio vero da evitare con questo network (redirect che
+ * dirotta l'intero sito), non l'apertura in nuova scheda al click.
  */
 export default function AdBanner({
   zoneKey,
@@ -36,7 +38,7 @@ export default function AdBanner({
       width={width}
       height={height}
       scrolling="no"
-      sandbox="allow-scripts allow-same-origin"
+      sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       style={{ border: 0, display: "block", maxWidth: "100%" }}
     />
   );
