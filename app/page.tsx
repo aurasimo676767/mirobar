@@ -9,11 +9,17 @@ import {
 import { getSiteConfig } from "@/lib/config-store";
 import LinkButton from "@/components/LinkButton";
 import Footer from "@/components/Footer";
+import AdBanner from "@/components/AdBanner";
 import type { FontId } from "@/config/site.config";
 
 // Il contenuto viene da Vercel Blob e può cambiare in qualsiasi momento
 // dalla dashboard /admin: niente caching statico, va letto ad ogni richiesta.
 export const dynamic = "force-dynamic";
+
+// Test Adsterra: banner 320x50 (unico formato che sta nel layout mobile senza
+// sfondare). Per toglierlo basta rimuovere questa costante e il blocco che la usa
+// più sotto; per cambiare rete pubblicitaria basta sostituire AdBanner.
+const ADSTERRA_BANNER_ZONE_KEY = "745c98467f4f270b0f82b661f8e75bc9";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const poppins = Poppins({
@@ -114,6 +120,13 @@ export default async function Home() {
           </div>
 
           <Footer footer={siteConfig.footer} />
+
+          <div className="flex flex-col items-center gap-1 mt-4">
+            <span className="text-[10px] uppercase tracking-wide text-[var(--fg-muted)]">
+              Pubblicità
+            </span>
+            <AdBanner zoneKey={ADSTERRA_BANNER_ZONE_KEY} width={320} height={50} />
+          </div>
         </div>
       </main>
     </div>
