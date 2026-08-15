@@ -1,24 +1,31 @@
 import "server-only";
-import { list, put } from "@vercel/blob";
+import { list, put, del } from "@vercel/blob";
 import { defaultSiteConfig, type SiteConfig } from "@/config/site.config";
 
-const CONFIG_PATHNAME = "config/site-config.json";
+// NB: ogni salvataggio scrive un file NUOVO (prefisso + timestamp) invece di
+// sovrascrivere sempre lo stesso path. Vercel Blob mette di default una cache
+// CDN di un mese sui blob pubblici: sovrascrivere lo stesso URL causava letture
+// incoerenti (nodi edge diversi con versioni diverse in cache, "reset" casuali
+// a salvataggi precedenti). Un URL nuovo ad ogni save evita del tutto il
+// problema; il file vecchio viene cancellato subito dopo per non accumulare.
+const CONFIG_PREFIX = "config/site-config";
 
-async function findConfigBlobUrl(): Promise<string | undefined> {
-  // Nessun controllo esplicito sulle credenziali qui: @vercel/blob supporta sia
-  // il token statico BLOB_READ_WRITE_TOKEN sia l'auth OIDC (BLOB_STORE_ID +
-  // token runtime automatico su Vercel) — in locale, senza nessuno dei due,
-  // list() lancia e il catch in getSiteConfig() gestisce il fallback.
-  const { blobs } = await list({ prefix: CONFIG_PATHNAME, limit: 1 });
-  return blobs[0]?.url;
+type ConfigBlobRef = { url: string; uploadedAt: Date };
+
+async function findLatestConfigBlob(): Promise<ConfigBlobRef | undefined> {
+  const { blobs } = await list({ prefix: CONFIG_PREFIX });
+  if (blobs.length === 0) return undefined;
+  return blobs.reduce((latest, b) =>
+    b.uploadedAt > latest.uploadedAt ? b : latest
+  );
 }
 
 export async function getSiteConfig(): Promise<SiteConfig> {
   try {
-    const url = await findConfigBlobUrl();
-    if (!url) return defaultSiteConfig;
+    const latest = await findLatestConfigBlob();
+    if (!latest) return defaultSiteConfig;
 
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetch(latest.url, { cache: "no-store" });
     if (!res.ok) return defaultSiteConfig;
 
     const saved = (await res.json()) as Partial<SiteConfig>;
@@ -31,17 +38,23 @@ export async function getSiteConfig(): Promise<SiteConfig> {
 }
 
 export async function saveSiteConfig(config: SiteConfig): Promise<void> {
-  await put(CONFIG_PATHNAME, JSON.stringify(config, null, 2), {
+  const previous = await findLatestConfigBlob().catch(() => undefined);
+
+  await put(`${CONFIG_PREFIX}-${Date.now()}.json`, JSON.stringify(config, null, 2), {
     access: "public",
     contentType: "application/json",
-    addRandomSuffix: false,
-    allowOverwrite: true,
+    addRandomSuffix: true,
   });
+
+  if (previous) {
+    // Pulizia best-effort: se fallisce non blocca il salvataggio appena fatto.
+    await del(previous.url).catch(() => {});
+  }
 }
 
 export async function uploadImage(
   file: File,
-  folder: "logo" | "icons"
+  folder: "logo" | "icons" | "background"
 ): Promise<string> {
   const blob = await put(`uploads/${folder}/${file.name}`, file, {
     access: "public",

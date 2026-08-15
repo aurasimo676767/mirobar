@@ -4,53 +4,16 @@ import { useActionState, useState } from "react";
 import Image from "next/image";
 import { saveConfig, logout } from "@/app/admin/actions";
 import {
-  PRESET_ICON_NAMES,
-  type IconName,
+  BUTTON_SHAPES,
+  BUTTON_STYLES,
+  FONT_OPTIONS,
+  type ButtonShape,
+  type ButtonStyle,
+  type FontId,
   type SiteConfig,
+  type TextTone,
 } from "@/config/site.config";
-
-const ICON_LABELS: Record<IconName, string> = {
-  whatsapp: "WhatsApp",
-  instagram: "Instagram",
-  facebook: "Facebook",
-  maps: "Mappa / Indicazioni",
-  phone: "Telefono",
-  menu: "Menu / Documento",
-  website: "Sito web",
-  link: "Link generico",
-};
-
-type LinkDraft = {
-  id: string;
-  label: string;
-  url: string;
-  iconKind: "preset" | "custom";
-  presetName: IconName;
-  customUrl: string; // url già caricato su Blob, se presente
-  customPreview?: string; // anteprima locale di un file appena scelto
-};
-
-function toDraft(link: SiteConfig["links"][number]): LinkDraft {
-  return {
-    id: link.id,
-    label: link.label,
-    url: link.url,
-    iconKind: link.icon.kind,
-    presetName: link.icon.kind === "preset" ? link.icon.name : "link",
-    customUrl: link.icon.kind === "custom" ? link.icon.url : "",
-  };
-}
-
-function newDraft(): LinkDraft {
-  return {
-    id: crypto.randomUUID(),
-    label: "",
-    url: "",
-    iconKind: "preset",
-    presetName: "link",
-    customUrl: "",
-  };
-}
+import LinkListEditor, { toDraft, type LinkDraft } from "./LinkListEditor";
 
 export default function AdminDashboard({
   config,
@@ -66,38 +29,24 @@ export default function AdminDashboard({
   const [showNameText, setShowNameText] = useState(config.showNameText);
   const [accentColor, setAccentColor] = useState(config.accentColor);
   const [backgroundColor, setBackgroundColor] = useState(config.backgroundColor);
+  const [textTone, setTextTone] = useState<TextTone>(config.textTone);
+  const [font, setFont] = useState<FontId>(config.font);
+  const [buttonStyle, setButtonStyle] = useState<ButtonStyle>(config.buttonStyle);
+  const [buttonShape, setButtonShape] = useState<ButtonShape>(config.buttonShape);
+
   const [logoPreview, setLogoPreview] = useState(config.logoUrl ?? "");
   const [removeLogo, setRemoveLogo] = useState(false);
+
+  const [bgImagePreview, setBgImagePreview] = useState(config.backgroundImageUrl ?? "");
+  const [removeBgImage, setRemoveBgImage] = useState(false);
+
   const [links, setLinks] = useState<LinkDraft[]>(config.links.map(toDraft));
 
-  function updateLink(id: string, patch: Partial<LinkDraft>) {
-    setLinks((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
-  }
-
-  function moveLink(index: number, direction: -1 | 1) {
-    setLinks((prev) => {
-      const next = [...prev];
-      const target = index + direction;
-      if (target < 0 || target >= next.length) return prev;
-      [next[index], next[target]] = [next[target], next[index]];
-      return next;
-    });
-  }
-
-  function removeLink(id: string) {
-    setLinks((prev) => prev.filter((l) => l.id !== id));
-  }
-
-  const linksJson = JSON.stringify(
-    links.map((l) => ({
-      id: l.id,
-      label: l.label,
-      url: l.url,
-      icon:
-        l.iconKind === "preset"
-          ? { kind: "preset", name: l.presetName }
-          : { kind: "custom", url: l.customUrl },
-    }))
+  const [footerAddress, setFooterAddress] = useState(config.footer.address ?? "");
+  const [footerPhone, setFooterPhone] = useState(config.footer.phone ?? "");
+  const [footerCopyright, setFooterCopyright] = useState(config.footer.copyrightText ?? "");
+  const [socialLinks, setSocialLinks] = useState<LinkDraft[]>(
+    config.footer.socialLinks.map(toDraft)
   );
 
   return (
@@ -119,7 +68,7 @@ export default function AdminDashboard({
         </p>
       )}
       {state?.error && (
-        <p className="rounded-xl bg-red-500/15 text-red-400 px-4 py-2 text-sm">
+        <p className="rounded-xl bg-red-500/15 text-red-400 px-4 py-2 text-sm break-words">
           {state.error}
         </p>
       )}
@@ -199,7 +148,8 @@ export default function AdminDashboard({
       </section>
 
       <section className="flex flex-col gap-4">
-        <h2 className="text-white/80 font-medium">Colori</h2>
+        <h2 className="text-white/80 font-medium">Aspetto</h2>
+
         <label className="flex items-center justify-between text-sm text-white/70">
           Colore principale (accento)
           <input
@@ -218,138 +168,183 @@ export default function AdminDashboard({
             onChange={(e) => setBackgroundColor(e.target.value)}
           />
         </label>
+
+        <div className="flex flex-col gap-2 text-sm text-white/70">
+          Immagine di sfondo (opzionale, sostituisce il colore)
+          {bgImagePreview && !removeBgImage && (
+            <Image
+              src={bgImagePreview}
+              alt=""
+              width={200}
+              height={100}
+              className="w-full h-24 rounded-xl object-cover border border-white/10"
+              unoptimized
+            />
+          )}
+          <input
+            type="hidden"
+            name="currentBackgroundImageUrl"
+            value={config.backgroundImageUrl ?? ""}
+          />
+          <input
+            type="file"
+            name="backgroundImageFile"
+            accept="image/*"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) {
+                setBgImagePreview(URL.createObjectURL(file));
+                setRemoveBgImage(false);
+              }
+            }}
+            className="text-white/70"
+          />
+          {config.backgroundImageUrl && (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                name="removeBackgroundImage"
+                checked={removeBgImage}
+                onChange={(e) => setRemoveBgImage(e.target.checked)}
+              />
+              Rimuovi immagine di sfondo
+            </label>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-1 text-sm text-white/70">
+          Colore del testo
+          <div className="flex items-center gap-4">
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="textTone"
+                value="light"
+                checked={textTone === "light"}
+                onChange={() => setTextTone("light")}
+              />
+              Chiaro (per sfondi scuri)
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="textTone"
+                value="dark"
+                checked={textTone === "dark"}
+                onChange={() => setTextTone("dark")}
+              />
+              Scuro (per sfondi chiari)
+            </label>
+          </div>
+        </div>
+
+        <label className="flex flex-col gap-1 text-sm text-white/70">
+          Carattere (font)
+          <select
+            name="font"
+            value={font}
+            onChange={(e) => setFont(e.target.value as FontId)}
+            style={{ colorScheme: "dark" }}
+            className="rounded-xl px-4 py-3 bg-white/5 border border-white/10 text-white"
+          >
+            {FONT_OPTIONS.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1 text-sm text-white/70">
+          Stile dei pulsanti
+          <select
+            name="buttonStyle"
+            value={buttonStyle}
+            onChange={(e) => setButtonStyle(e.target.value as ButtonStyle)}
+            style={{ colorScheme: "dark" }}
+            className="rounded-xl px-4 py-3 bg-white/5 border border-white/10 text-white"
+          >
+            {BUTTON_STYLES.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="flex flex-col gap-1 text-sm text-white/70">
+          Forma dei pulsanti
+          <select
+            name="buttonShape"
+            value={buttonShape}
+            onChange={(e) => setButtonShape(e.target.value as ButtonShape)}
+            style={{ colorScheme: "dark" }}
+            className="rounded-xl px-4 py-3 bg-white/5 border border-white/10 text-white"
+          >
+            {BUTTON_SHAPES.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </section>
+
+      <section>
+        <LinkListEditor
+          itemLabel="Pulsante"
+          links={links}
+          setLinks={setLinks}
+          filePrefix="iconFile"
+          jsonFieldName="linksJson"
+          addLabel="Aggiungi pulsante"
+        />
       </section>
 
       <section className="flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-white/80 font-medium">Pulsanti</h2>
-          <button
-            type="button"
-            onClick={() => setLinks((prev) => [...prev, newDraft()])}
-            className="text-sm text-[var(--accent)]"
-          >
-            + Aggiungi pulsante
-          </button>
-        </div>
+        <h2 className="text-white/80 font-medium">Footer (indirizzo, telefono, social)</h2>
 
-        <input type="hidden" name="linksJson" value={linksJson} />
+        <label className="flex flex-col gap-1 text-sm text-white/70">
+          Indirizzo (opzionale)
+          <input
+            name="footerAddress"
+            value={footerAddress}
+            onChange={(e) => setFooterAddress(e.target.value)}
+            placeholder="Via Roma 1, Milano"
+            className="rounded-xl px-4 py-3 bg-white/5 border border-white/10 text-white"
+          />
+        </label>
 
-        <div className="flex flex-col gap-4">
-          {links.map((link, index) => (
-            <div
-              key={link.id}
-              className="rounded-2xl border border-white/10 bg-white/5 p-4 flex flex-col gap-3"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-white/40">Pulsante {index + 1}</span>
-                <div className="flex items-center gap-3 text-xs text-white/50">
-                  <button
-                    type="button"
-                    onClick={() => moveLink(index, -1)}
-                    disabled={index === 0}
-                    className="disabled:opacity-30"
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => moveLink(index, 1)}
-                    disabled={index === links.length - 1}
-                    className="disabled:opacity-30"
-                  >
-                    ↓
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => removeLink(link.id)}
-                    className="text-red-400"
-                  >
-                    Rimuovi
-                  </button>
-                </div>
-              </div>
+        <label className="flex flex-col gap-1 text-sm text-white/70">
+          Telefono (opzionale)
+          <input
+            name="footerPhone"
+            value={footerPhone}
+            onChange={(e) => setFooterPhone(e.target.value)}
+            placeholder="+39 123 456 7890"
+            className="rounded-xl px-4 py-3 bg-white/5 border border-white/10 text-white"
+          />
+        </label>
 
-              <input
-                value={link.label}
-                onChange={(e) => updateLink(link.id, { label: e.target.value })}
-                placeholder="Testo del pulsante"
-                className="rounded-xl px-4 py-3 bg-white/5 border border-white/10 text-white"
-              />
-              <input
-                value={link.url}
-                onChange={(e) => updateLink(link.id, { url: e.target.value })}
-                placeholder="https://... oppure tel:+39... o mailto:..."
-                className="rounded-xl px-4 py-3 bg-white/5 border border-white/10 text-white"
-              />
+        <label className="flex flex-col gap-1 text-sm text-white/70">
+          Testo copyright (opzionale)
+          <input
+            name="footerCopyright"
+            value={footerCopyright}
+            onChange={(e) => setFooterCopyright(e.target.value)}
+            placeholder="© 2026 Mirobar"
+            className="rounded-xl px-4 py-3 bg-white/5 border border-white/10 text-white"
+          />
+        </label>
 
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-4 text-sm text-white/70">
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="radio"
-                      name={`icon-mode-${link.id}`}
-                      checked={link.iconKind === "preset"}
-                      onChange={() => updateLink(link.id, { iconKind: "preset" })}
-                    />
-                    Icona predefinita
-                  </label>
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="radio"
-                      name={`icon-mode-${link.id}`}
-                      checked={link.iconKind === "custom"}
-                      onChange={() => updateLink(link.id, { iconKind: "custom" })}
-                    />
-                    Immagine personalizzata
-                  </label>
-                </div>
-
-                {link.iconKind === "preset" ? (
-                  <select
-                    value={link.presetName}
-                    onChange={(e) =>
-                      updateLink(link.id, { presetName: e.target.value as IconName })
-                    }
-                    className="rounded-xl px-4 py-3 bg-white/5 border border-white/10 text-white"
-                  >
-                    {PRESET_ICON_NAMES.map((iconName) => (
-                      <option key={iconName} value={iconName}>
-                        {ICON_LABELS[iconName]}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <div className="flex items-center gap-3">
-                    {(link.customPreview || link.customUrl) && (
-                      <Image
-                        src={link.customPreview || link.customUrl}
-                        alt=""
-                        width={36}
-                        height={36}
-                        className="w-9 h-9 rounded-full object-cover border border-white/10"
-                        unoptimized
-                      />
-                    )}
-                    <input
-                      type="file"
-                      name={`iconFile-${link.id}`}
-                      accept="image/*"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          updateLink(link.id, {
-                            customPreview: URL.createObjectURL(file),
-                          });
-                        }
-                      }}
-                      className="text-white/70 text-sm"
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
+        <LinkListEditor
+          itemLabel="Social"
+          links={socialLinks}
+          setLinks={setSocialLinks}
+          filePrefix="social-icon"
+          jsonFieldName="footerSocialJson"
+          addLabel="Aggiungi social"
+        />
       </section>
 
       <button

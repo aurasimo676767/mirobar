@@ -16,20 +16,18 @@ export const viewport: Viewport = {
   maximumScale: 1,
 };
 
-export default async function RootLayout({
+// Niente stile qui basato sulla config del sito: il tema (colori, font,
+// sfondo) del locale è pensato per la sola pagina pubblica ed è applicato
+// lì (app/page.tsx). Il pannello /admin resta sempre con un tema fisso,
+// indipendente da quello scelto per il sito del cliente.
+export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const siteConfig = await getSiteConfig();
-  const cssVars = {
-    "--accent": siteConfig.accentColor,
-    backgroundColor: siteConfig.backgroundColor,
-  } as React.CSSProperties;
-
   return (
     <html lang="it">
-      <body style={cssVars}>{children}</body>
+      <body>{children}</body>
     </html>
   );
 }

@@ -5,11 +5,21 @@ import { verifySession, deleteSession } from "@/lib/session";
 import { saveSiteConfig, uploadImage } from "@/lib/config-store";
 import type {
   ButtonIcon,
+  ButtonShape,
+  ButtonStyle,
+  FontId,
+  FooterConfig,
   IconName,
   LinkButtonConfig,
   SiteConfig,
+  TextTone,
 } from "@/config/site.config";
-import { PRESET_ICON_NAMES } from "@/config/site.config";
+import {
+  BUTTON_SHAPES,
+  BUTTON_STYLES,
+  FONT_OPTIONS,
+  PRESET_ICON_NAMES,
+} from "@/config/site.config";
 
 export type SaveConfigState = { error?: string } | undefined;
 
@@ -24,6 +34,52 @@ type SubmittedLink = {
 
 function hasContent(file: FormDataEntryValue | null): file is File {
   return file instanceof File && file.size > 0;
+}
+
+function pickValid<T extends string>(value: FormDataEntryValue | null, valid: T[], fallback: T): T {
+  const str = String(value ?? "");
+  return (valid as string[]).includes(str) ? (str as T) : fallback;
+}
+
+/** Risolve la lista di link (pulsanti principali o social del footer), caricando
+ * su Blob le eventuali nuove immagini icona. `filePrefix` distingue i due form
+ * (es. "icon" per i pulsanti, "social-icon" per il footer) evitando collisioni
+ * tra gli id delle due liste nei nomi dei file inviati. */
+async function resolveLinks(
+  linksRaw: SubmittedLink[],
+  formData: FormData,
+  filePrefix: string
+): Promise<{ links: LinkButtonConfig[] } | { error: string }> {
+  const links: LinkButtonConfig[] = [];
+
+  for (const link of linksRaw) {
+    const label = link.label?.trim();
+    const url = link.url?.trim();
+    if (!label || !url) {
+      return { error: "Ogni pulsante/social deve avere testo e link." };
+    }
+
+    let icon: ButtonIcon;
+    if (link.icon.kind === "preset") {
+      const presetName = PRESET_ICON_NAMES.includes(link.icon.name as IconName)
+        ? (link.icon.name as IconName)
+        : "link";
+      icon = { kind: "preset", name: presetName };
+    } else {
+      const file = formData.get(`${filePrefix}-${link.id}`);
+      const customIconUrl = hasContent(file)
+        ? await uploadImage(file, "icons")
+        : link.icon.url;
+      if (!customIconUrl) {
+        return { error: `Carica un'immagine per "${label}".` };
+      }
+      icon = { kind: "custom", url: customIconUrl };
+    }
+
+    links.push({ id: link.id, label, url, icon });
+  }
+
+  return { links };
 }
 
 export async function saveConfig(
@@ -43,10 +99,28 @@ export async function saveConfig(
   const showNameText = formData.get("showNameText") === "on";
   const accentColor = String(formData.get("accentColor") ?? "#22c55e");
   const backgroundColor = String(formData.get("backgroundColor") ?? "#0b0b0f");
+  const textTone = pickValid<TextTone>(formData.get("textTone"), ["light", "dark"], "light");
+  const font = pickValid<FontId>(
+    formData.get("font"),
+    FONT_OPTIONS.map((f) => f.id),
+    "inter"
+  );
+  const buttonStyle = pickValid<ButtonStyle>(
+    formData.get("buttonStyle"),
+    BUTTON_STYLES.map((b) => b.id),
+    "glass"
+  );
+  const buttonShape = pickValid<ButtonShape>(
+    formData.get("buttonShape"),
+    BUTTON_SHAPES.map((b) => b.id),
+    "rounded"
+  );
 
   let linksRaw: SubmittedLink[];
+  let footerSocialRaw: SubmittedLink[];
   try {
     linksRaw = JSON.parse(String(formData.get("linksJson") ?? "[]"));
+    footerSocialRaw = JSON.parse(String(formData.get("footerSocialJson") ?? "[]"));
   } catch {
     return { error: "Dati dei pulsanti non validi." };
   }
@@ -68,34 +142,36 @@ export async function saveConfig(
       logoUrl = undefined;
     }
 
-    // Pulsanti (incluse eventuali nuove immagini icona)
-    const links: LinkButtonConfig[] = [];
-    for (const link of linksRaw) {
-      const label = link.label?.trim();
-      const url = link.url?.trim();
-      if (!label || !url) {
-        return { error: "Ogni pulsante deve avere testo e link." };
-      }
+    // Immagine di sfondo
+    let backgroundImageUrl: string | undefined = formData.get("currentBackgroundImageUrl")
+      ? String(formData.get("currentBackgroundImageUrl"))
+      : undefined;
 
-      let icon: ButtonIcon;
-      if (link.icon.kind === "preset") {
-        const presetName = PRESET_ICON_NAMES.includes(link.icon.name as IconName)
-          ? (link.icon.name as IconName)
-          : "link";
-        icon = { kind: "preset", name: presetName };
-      } else {
-        const file = formData.get(`iconFile-${link.id}`);
-        const customIconUrl = hasContent(file)
-          ? await uploadImage(file, "icons")
-          : link.icon.url;
-        if (!customIconUrl) {
-          return { error: `Carica un'immagine per il pulsante "${label}".` };
-        }
-        icon = { kind: "custom", url: customIconUrl };
-      }
-
-      links.push({ id: link.id, label, url, icon });
+    const backgroundImageFile = formData.get("backgroundImageFile");
+    if (hasContent(backgroundImageFile)) {
+      backgroundImageUrl = await uploadImage(backgroundImageFile, "background");
+    } else if (formData.get("removeBackgroundImage") === "on") {
+      backgroundImageUrl = undefined;
     }
+
+    // Pulsanti principali
+    const linksResult = await resolveLinks(linksRaw, formData, "iconFile");
+    if ("error" in linksResult) {
+      return { error: linksResult.error };
+    }
+
+    // Social del footer
+    const footerSocialResult = await resolveLinks(footerSocialRaw, formData, "social-icon");
+    if ("error" in footerSocialResult) {
+      return { error: footerSocialResult.error };
+    }
+
+    const footer: FooterConfig = {
+      address: String(formData.get("footerAddress") ?? "").trim() || undefined,
+      phone: String(formData.get("footerPhone") ?? "").trim() || undefined,
+      copyrightText: String(formData.get("footerCopyright") ?? "").trim() || undefined,
+      socialLinks: footerSocialResult.links,
+    };
 
     const config: SiteConfig = {
       name,
@@ -104,7 +180,13 @@ export async function saveConfig(
       logoUrl,
       accentColor,
       backgroundColor,
-      links,
+      backgroundImageUrl,
+      textTone,
+      font,
+      buttonStyle,
+      buttonShape,
+      links: linksResult.links,
+      footer,
     };
 
     await saveSiteConfig(config);
